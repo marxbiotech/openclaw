@@ -125,6 +125,18 @@ transport's check. A mismatch or ended grant rejects the operation.
 A nested plugin RPC inherits the exact HTTP caller and its lifetime. Outside an
 admitted handler the getter returns `undefined`. Retained guards expire at settlement.
 
+### Remote ACP backend
+
+The Marxbiotech fork publishes `openclaw/plugin-sdk/acp-backend` for
+`remote-acpx`. It exposes ACP backend registration, runtime types and the
+reply-dispatch hook through OpenClaw's existing runtime registry.
+
+For a paired-node command already admitted by the configured Gateway policy,
+`prepareConfiguredExecAuthorization()` prepares the node-side full/off policy
+and returns a guard for the actual spawn or retained-worker reuse. The
+human-approved invocation path still uses `prepareExecAuthorization("human-approved")`.
+Both paths preserve the node-local approval floor.
+
 ### Session control
 
 The session controller owns turn admission, queued input, and Stop. Gateway

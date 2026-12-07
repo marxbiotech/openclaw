@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPluginCache } from "../plugins/plugin-cache.js";
+import { isOpenClawPackageName } from "./openclaw-package-identity.js";
 import { openClawRootFs, openClawRootFsSync } from "./openclaw-root.fs.runtime.js";
 import { resolvePackageReleaseSlotForRootSync } from "./package-release-slot-path.js";
 import { runtimeProcessExternalPackageEntrypoints } from "./runtime-process-manifest.js";
@@ -94,7 +95,7 @@ function readPackageNameSync(dir: string): string | null {
 async function findPackageRoot(startDir: string, signal?: AbortSignal): Promise<string | null> {
   for (const current of iterAncestorDirs(startDir)) {
     const name = await readPackageName(current, signal);
-    if (name === "openclaw") {
+    if (isOpenClawPackageName(name)) {
       return current;
     }
   }
@@ -104,7 +105,7 @@ async function findPackageRoot(startDir: string, signal?: AbortSignal): Promise<
 function findPackageRootSync(startDir: string): string | null {
   for (const current of iterAncestorDirs(startDir)) {
     const name = readPackageNameSync(current);
-    if (name === "openclaw") {
+    if (isOpenClawPackageName(name)) {
       return current;
     }
   }

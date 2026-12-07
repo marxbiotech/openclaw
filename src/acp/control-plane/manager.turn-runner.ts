@@ -8,7 +8,6 @@ import {
   resolveAdmittedRunActiveAssertion,
 } from "../../agents/admitted-run-context.js";
 import { normalizeModelRef } from "../../agents/model-selection-normalize.js";
-import { composeSessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
 import { logVerbose } from "../../globals.js";
 import { getProcessGatewayPluginMetadataSnapshot } from "../../plugins/current-plugin-metadata-state.js";
 import { withSessionTurn } from "../../sessions/session-controller.admission.js";
@@ -30,7 +29,11 @@ import { applyManagerRuntimeControls } from "./manager.runtime-controls.js";
 import type { ManagerRuntimeHandleCache } from "./manager.runtime-handle-cache.js";
 import { isAcpOwnerRepairRequired } from "./manager.runtime-owner.js";
 import { prepareFreshManagerRuntimeHandleRetry } from "./manager.runtime-resume-state.js";
-import { consumeAcpTurnStream, createAcpTurnProgressReporter } from "./manager.turn-stream.js";
+import {
+  consumeAcpTurnStream,
+  createAcpTurnProgressReporter,
+  prepareAcpManagerTurn,
+} from "./manager.turn-stream.js";
 import {
   ACP_TURN_TIMEOUT_DETAIL_CODE,
   awaitTurnWithTimeout,
@@ -344,6 +347,7 @@ export async function runManagerTurn(params: {
             let modelExecution: ReturnType<typeof bindOperatorModelExecution>;
             const onModelRevoked = () => abortController.abort(modelExecution?.signal.reason);
             let onTurnAborted: (() => void) | undefined;
+            let preparedTurn: ReturnType<typeof prepareAcpManagerTurn> | undefined;
             try {
               // Failed setup still belongs to the runtime selected before ensure yielded.
               runtimeLocator = {
@@ -458,23 +462,17 @@ export async function runManagerTurn(params: {
               signal.addEventListener("abort", onTurnAborted, { once: true });
               const eventGate = { open: true };
               const reportProgress = createAcpTurnProgressReporter(operation?.watchdog, signal);
+              preparedTurn = prepareAcpManagerTurn(input, {
+                handle,
+                signal,
+                backendId: ensured.meta.backend,
+                assertSignalAdmission,
+                assertActorCurrent,
+                assertModelCurrent: () => modelExecution?.assertCurrent(),
+              });
               const turnPromise = consumeAcpTurnStream({
                 runtime,
-                source: composeSessionSourceAssertion([assertSignalAdmission], (assertSource) => {
-                  assertActorCurrent();
-                  signal.throwIfAborted();
-                  modelExecution?.assertCurrent();
-                  assertSource();
-                }),
-                turn: {
-                  handle,
-                  text: input.text,
-                  attachments: input.attachments,
-                  mode: input.mode,
-                  requestId: input.requestId,
-                  signal,
-                  onElicitation: input.onElicitation,
-                },
+                ...preparedTurn.stream,
                 eventGate,
                 onBeforePrompt: async () => {
                   await input.onBeforePrompt?.();
@@ -644,6 +642,7 @@ export async function runManagerTurn(params: {
               }
               break;
             } finally {
+              preparedTurn?.closePermissions();
               if (onTurnAborted) {
                 signal.removeEventListener("abort", onTurnAborted);
               }

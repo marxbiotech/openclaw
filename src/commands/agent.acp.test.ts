@@ -9,6 +9,10 @@ import { deliverAgentCommandResult } from "../agents/command/delivery.runtime.js
 import { persistAcpTurnTranscript } from "../agents/command/transcript-persistence.js";
 import { getTranscriptMessageRole } from "../agents/embedded-agent-runner/message-visibility.js";
 import * as embeddedModule from "../agents/embedded-agent.js";
+import {
+  getGatewayToolCallerIdentity,
+  withGatewayToolCallerIdentity,
+} from "../agents/tools/gateway-caller-context.js";
 import { readAgentRunTerminalOutcome } from "../channels/turn/agent-run-terminal-outcome.js";
 import { writeFixtureJsonSync } from "../cli/cli-fixtures.test-support.js";
 import * as configIoModule from "../config/io.js";
@@ -417,3 +421,20 @@ it.each([
       expect(runEmbeddedAgentSpy).not.toHaveBeenCalled();
     }, acpOverrides),
 );
+
+it("runs the ACP turn outside the launching tool's caller identity", () =>
+  withAcpSession(async () => {
+    const observed: Array<ReturnType<typeof getGatewayToolCallerIdentity>> = [];
+    const runTurn = vi.fn(async (input: acpManagerModule.AcpRunTurnInput) => {
+      observed.push(getGatewayToolCallerIdentity());
+      await input.onEvent?.({ type: "text_delta", text: "fixture reply" });
+      await input.onEvent?.({ type: "done", status: "completed", stopReason: "stop" });
+    });
+    mockAcpManager({ runTurn });
+
+    await withGatewayToolCallerIdentity({ agentId: "main", sessionKey: "agent:main:main" }, () =>
+      runCommand(),
+    );
+
+    expect(observed).toEqual([undefined]);
+  }));

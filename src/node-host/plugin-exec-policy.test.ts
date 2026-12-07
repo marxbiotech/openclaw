@@ -28,7 +28,7 @@ afterEach(async () => {
 const tempDirs = createTempDirTracker();
 
 async function checkLaunch(
-  source: "session-full" | "human-approved",
+  source: "session-full" | "human-approved" | "configured-policy",
   options: {
     prepare?: (controller: AbortController) => void;
     allowed?: boolean;
@@ -47,7 +47,10 @@ async function checkLaunch(
       command: "fixture.exec",
       dangerous: true,
       handle: async (_params, _io, context) => {
-        const assertAuthorized = context!.prepareExecAuthorization!(source);
+        const assertAuthorized =
+          source === "configured-policy"
+            ? context!.prepareConfiguredExecAuthorization!()
+            : context!.prepareExecAuthorization!(source);
         await Promise.resolve();
         options.prepare?.(controller);
         const stopObserving = options.observe?.();
@@ -109,7 +112,7 @@ it.each([
       ? [security === "full" ? "always" : "off"]
       : ["off", "on-miss", "always"];
     for (const ask of asks) {
-      for (const source of ["session-full", "human-approved"] as const) {
+      for (const source of ["session-full", "human-approved", "configured-policy"] as const) {
         setPolicy(owner, tightened ? "full" : security, tightened ? "off" : ask);
         // Approvals are read once at invocation start; node config is still read at launch.
         const allowed = tightened

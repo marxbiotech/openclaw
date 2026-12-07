@@ -286,55 +286,61 @@ export async function invokeRegisteredNodeHostCommand(
           },
         )
       : undefined;
+    const prepareExecAuthorization = (
+      source: "human-approved" | "session-full" | "configured-policy",
+    ) => {
+      if (!context || !readCurrent) {
+        throw new Error("Node-local exec authorization requires an invocation context");
+      }
+      // Local policy stays on the executor; Gateway approval never overrides a local deny.
+      assertActive();
+      const agentId = parseAgentSessionKey(context.sessionKey)?.agentId;
+      const resolvePolicy = () => resolveNodeExecConfigPolicy({ cfg: getRuntimeConfig(), agentId });
+      const policy = resolvePolicy();
+      const approvals = readCurrent();
+      const policySnapshot = createExecApprovalPolicySnapshot({
+        file: approvals,
+        agentId,
+      });
+      const assertCurrent = () => {
+        const current = resolvePolicy();
+        if (
+          current.security === "deny" ||
+          current.security !== policy.security ||
+          current.ask !== policy.ask ||
+          current.autoReview !== policy.autoReview ||
+          (source !== "human-approved" && (current.security !== "full" || current.ask !== "off"))
+        ) {
+          throw new Error(
+            "SYSTEM_RUN_DENIED: node-local exec policy does not authorize this launch",
+          );
+        }
+        // Committed in-process policy facts remain current through awaited plugin setup.
+        assertCurrentUsageAuthorization({
+          file: readCurrent(),
+          agentId,
+          command,
+          matchKeys: new Set(),
+          authorization: {
+            source: source === "human-approved" ? "explicit-approval" : "current-policy",
+            security: current.security,
+            ask: current.ask,
+            allowlistSatisfied: false,
+            policySnapshot,
+          },
+        });
+        assertActive();
+      };
+      assertCurrent();
+      return assertCurrent;
+    };
     const invokeContext =
       context && readCurrent
         ? {
             ...context,
-            prepareExecAuthorization: (source: "human-approved" | "session-full") => {
-              // Local policy stays on the executor; Gateway approval never overrides a local deny.
-              assertActive();
-              const agentId = parseAgentSessionKey(context.sessionKey)?.agentId;
-              const resolvePolicy = () =>
-                resolveNodeExecConfigPolicy({ cfg: getRuntimeConfig(), agentId });
-              const policy = resolvePolicy();
-              const approvals = readCurrent();
-              const policySnapshot = createExecApprovalPolicySnapshot({
-                file: approvals,
-                agentId,
-              });
-              const assertCurrent = () => {
-                const current = resolvePolicy();
-                if (
-                  current.security === "deny" ||
-                  current.security !== policy.security ||
-                  current.ask !== policy.ask ||
-                  current.autoReview !== policy.autoReview ||
-                  (source === "session-full" &&
-                    (current.security !== "full" || current.ask !== "off"))
-                ) {
-                  throw new Error(
-                    "SYSTEM_RUN_DENIED: node-local exec policy does not authorize this launch",
-                  );
-                }
-                // Committed in-process policy facts remain current through awaited plugin setup.
-                assertCurrentUsageAuthorization({
-                  file: readCurrent(),
-                  agentId,
-                  command,
-                  matchKeys: new Set(),
-                  authorization: {
-                    source: source === "human-approved" ? "explicit-approval" : "current-policy",
-                    security: current.security,
-                    ask: current.ask,
-                    allowlistSatisfied: false,
-                    policySnapshot,
-                  },
-                });
-                assertActive();
-              };
-              assertCurrent();
-              return assertCurrent;
-            },
+            prepareExecAuthorization: (source: "human-approved" | "session-full") =>
+              prepareExecAuthorization(source),
+            prepareConfiguredExecAuthorization: () => prepareExecAuthorization("configured-policy"),
           }
         : undefined;
     return await withPluginRuntimeRegistryScope(registry, async () => {

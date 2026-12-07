@@ -26,6 +26,9 @@ export const pluginSdkDocMetadata = {
   health: {
     category: "core",
   },
+  "acp-backend": {
+    category: "runtime",
+  },
   "approval-runtime": {
     category: "runtime",
   },

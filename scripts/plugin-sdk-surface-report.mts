@@ -243,7 +243,8 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +1: shared Decisions HTTP execution subpath (#195641), captured in the feature cut.
       // +1: read-only host resource-profile subpath (#202478).
       // Beam connectors read host-admitted request facts and live guards through a versioned public subpath.
-      165,
+      // Preserve the fork’s shipped ACP backend entrypoint.
+      166,
       env,
     ),
     publicExports: readPluginSdkSurfaceBudgetEnv(
@@ -343,7 +344,8 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +1: createAudioInputBudgetReader admits live audio without delaying the first packet.
       // Beam connectors read host-admitted request facts and live guards through a versioned public subpath.
       // +1: preserve the shipped Slack catalog loader on command-surface (#208316).
-      3923,
+      // Preserve the fork’s 22 ACP backend values and types.
+      3945,
       env,
     ),
     publicFunctionExports: readPluginSdkSurfaceBudgetEnv(
@@ -410,7 +412,8 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +1: createAudioInputBudgetReader admits live audio without delaying the first packet.
       // Beam connectors read host-admitted request facts and live guards through a versioned public subpath.
       // +1: preserve the shipped Slack catalog loader on command-surface (#208316).
-      2258,
+      // Preserve the fork’s five ACP backend functions.
+      2263,
       env,
     ),
     publicDeprecatedExports: readPluginSdkSurfaceBudgetEnv(

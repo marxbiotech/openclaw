@@ -53,6 +53,11 @@ export type OpenClawPluginNodeHostCommandContext = {
   signal?: AbortSignal;
   /** Prepare local exec policy; call the returned guard synchronously immediately before spawn. */
   prepareExecAuthorization?: (source: "human-approved" | "session-full") => () => void;
+  /**
+   * Prepare the node-local full/off policy for an explicitly configured Gateway target.
+   * Call the returned guard synchronously before each spawn or retained-worker use.
+   */
+  prepareConfiguredExecAuthorization?: () => () => void;
   /** @deprecated Use acquireManagedWorkspaceAsync; final compatibility day: 2026-12-31. Removal in the first January 2027 stable release. */
   acquireManagedWorkspace?: (request: OpenClawPluginNodeWorkspace) => {
     workspaceDir: string;

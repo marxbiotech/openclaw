@@ -1,13 +1,18 @@
 import type {
   AcpRuntime,
   AcpRuntimeEvent,
+  AcpRuntimeHandle,
   AcpRuntimeTurnInput,
 } from "@openclaw/acp-core/runtime/types";
 import { runWithAgentToolSourceExecutionScope } from "../../agents/agent-tool-source-execution-guard.js";
-import type { SessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
+import {
+  composeSessionSourceAssertion,
+  type SessionSourceAssertion,
+} from "../../config/sessions/session-source-authority.js";
 import type { SessionControllerWatchdog } from "../../sessions/session-controller.watchdog.js";
 import { AcpRuntimeError } from "../runtime/errors.js";
 import { resolveAcpToolTerminalOutcome } from "../tool-status.js";
+import type { AcpRunTurnInput } from "./manager.types.js";
 import { normalizeAcpErrorCode } from "./manager.utils.js";
 import { normalizeText } from "./runtime-options.js";
 
@@ -122,6 +127,63 @@ export async function emitCancelledAcpTurn(
 ): Promise<AcpTurnStreamOutcome> {
   await onEvent?.({ type: "done", status: "cancelled", stopReason: "cancel" });
   return { sawOutput: false, terminalStatus: "cancelled" };
+}
+
+/** Bind one attempt's runtime input and native approvals to its admitted source. */
+export function prepareAcpManagerTurn(
+  input: AcpRunTurnInput,
+  params: {
+    handle: AcpRuntimeHandle;
+    signal: AbortSignal;
+    backendId: string;
+    assertSignalAdmission?: SessionSourceAssertion;
+    assertActorCurrent: () => void;
+    assertModelCurrent: () => void;
+  },
+): {
+  stream: Pick<Parameters<typeof consumeAcpTurnStream>[0], "source" | "turn">;
+  closePermissions: () => void;
+} {
+  const { handle, signal, backendId } = params;
+  const source = composeSessionSourceAssertion([params.assertSignalAdmission], (assertSource) => {
+    params.assertActorCurrent();
+    signal.throwIfAborted();
+    params.assertModelCurrent();
+    assertSource();
+  });
+  const relay = input.onNativePermissionRequest;
+  const lifetime = relay ? new AbortController() : undefined;
+  const onNativePermissionRequest: AcpRuntimeTurnInput["onNativePermissionRequest"] =
+    relay && lifetime
+      ? async (request, context) => {
+          try {
+            return await relay(request, {
+              signal: AbortSignal.any([context.signal, lifetime.signal, signal]),
+              backendId,
+              cwd: handle.cwd,
+              assertActive: source,
+            });
+          } catch {
+            return { outcome: "cancel" };
+          }
+        }
+      : undefined;
+  return {
+    stream: {
+      source,
+      turn: {
+        handle,
+        text: input.text,
+        attachments: input.attachments,
+        mode: input.mode,
+        requestId: input.requestId,
+        signal,
+        onElicitation: input.onElicitation,
+        ...(onNativePermissionRequest ? { onNativePermissionRequest } : {}),
+      },
+    },
+    closePermissions: () => lifetime?.abort(new Error("ACP backend attempt settled")),
+  };
 }
 
 export async function consumeAcpTurnStream(params: {

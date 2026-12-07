@@ -32,6 +32,7 @@ const sourcePackage = { name: "openclaw", version: "2" };
 it.each([
   [{ "package.json": sourcePackage, "build-info.json": { version: "1" } }, "1"],
   [{ "package.json": sourcePackage }, "2"],
+  [{ "package.json": { name: "@marxbiotech/openclaw", version: "2" } }, "2"],
   [{ "package.json": { name: "other", version: "2" }, "build-info.json": { version: " " } }, "8"],
   [undefined, "8"],
   [undefined, "0.0.0", " "],

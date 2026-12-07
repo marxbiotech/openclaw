@@ -55,7 +55,7 @@ import type {
 } from "../get-reply-options.types.js";
 import type { FinalizedRuntimeMsgContext } from "../templating.js";
 import { resolveAcpChannelAnswerScope } from "./acp-channel-answer-scope.js";
-import { createLazyAcpElicitationHandler } from "./acp-elicitation-handler-lazy.js";
+import { createAcpDispatchInteractionHandlers } from "./acp-dispatch-interaction-handlers.js";
 import { createAcpReplyProjector } from "./acp-projector.js";
 import { resolveAcpProjectionSettings } from "./acp-stream-settings.js";
 import {
@@ -580,7 +580,7 @@ export async function tryDispatchAcpReplyCore(
     }).admit("acp");
     recordAcceptedSessionParticipantInput(params.ctx, participantTarget);
     const turnAdmission = admittedRunContext;
-    const onElicitation = createLazyAcpElicitationHandler({
+    const interactions = createAcpDispatchInteractionHandlers(params.ctx, turnAdmission, {
       channelAnswerScope: resolveAcpChannelAnswerScope(params.ctx),
       sourceSessionKey: sessionKey,
       targetSessionKey: canonicalSessionKey,
@@ -631,7 +631,7 @@ export async function tryDispatchAcpReplyCore(
           }
         });
       },
-      onElicitation,
+      ...interactions,
       onLifecycle: recordUnsupportedNativeActionEvidence,
       onEvent: async (event) => {
         auditRuntime.emitAcpRuntimeEvent({
